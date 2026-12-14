@@ -1,12 +1,14 @@
-/* Token Radar's plain theme. The five palette values, two radii and two families are the whole style;
-   everything else is spacing, a hairline and a type step. */
+/* Token Radar's own theme, radar-3: a cool paper canvas, deep navy ink, one signal-blue accent.
+   The five palette values, two radii and two families are the whole style; everything else is
+   spacing, a hairline and a type step. The top three rows, the bars and the active tab all read
+   off the accent, so the board's colour is the model's colour, not a framework's. */
 :root {
-  --canvas: #f2f5f3;
+  --canvas: #edf1f7;
   --surface: #ffffff;
-  --ink: #16211c;
-  --muted: #5f6f67;
-  --border: #d8e2dc;
-  --accent: #0f7a5a;
+  --ink: #131c2b;
+  --muted: #5a6b7f;
+  --border: #d7dee8;
+  --accent: #1d4ed8;
   --negative: #b23b2e;
   --radius-control: 8px;
   --radius-panel: 14px;
@@ -125,7 +127,7 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 }
 .detail[hidden] { display: none; }
 .detail { margin: 0 0 0 auto; max-height: 100%; }
-.detail::backdrop { background: rgba(22, 33, 28, 0.28); }
+.detail::backdrop { background: rgba(19, 28, 43, 0.32); }
 .detail-head { display: flex; align-items: start; justify-content: space-between; gap: var(--step-4); }
 .detail-head > div { min-width: 0; }
 .detail-head .sub { overflow-wrap: anywhere; }

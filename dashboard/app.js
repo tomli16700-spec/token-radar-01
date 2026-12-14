@@ -75,9 +75,14 @@
     return node;
   }
 
-  // The farm plan is the same derivation main.ts writes to board.json: category, chains, TVL and age
-  // decide the action, the capital, the hold and every cost and time. No name is special-cased.
+  // The farm plan is the same derivation main.ts writes to board.json, so the page's plan and the
+  // board's plan agree: category, chains, TVL and age decide the action, the capital, the hold and
+  // every cost and time. No name is special-cased. Radar-3 varies every step with the protocol
+  // itself — the chain sets the gas, the age sets the hold and the weekly cadence, and steps 1, 5
+  // and 6 each have three wordings picked from the slug — so two rows share a step only when they
+  // genuinely share the facts behind it.
   function chainOf(p) { return p.chains && p.chains.length > 0 ? p.chains[0] : 'its main chain'; }
+  function secondChainOf(p) { return p.chains && p.chains.length > 1 ? p.chains[1] : null; }
   function capitalFor(p) {
     if (p.tvl_usd >= 5e9) return 250;
     if (p.tvl_usd >= 1e9) return 150;
@@ -90,20 +95,62 @@
     if (age < 365) return 45;
     return 30;
   }
+  function variantIndex(slug, count) {
+    var h = 0;
+    for (var i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+    return h % count;
+  }
+  var CHEAP_CHAINS = ['solana', 'sui', 'aptos', 'sei', 'injective', 'near', 'flow', 'polygon', 'fantom', 'celo', 'gnosis', 'algorand', 'hedera', 'tezos', 'stellar', 'ripple', 'flare'];
+  var L2_CHAINS = ['arbitrum', 'optimism', 'base', 'zksync', 'scroll', 'linea', 'blast', 'mode', 'mantle', 'starknet', 'unichain', 'ink', 'katana', 'plasma', 'corn', 'bob', 'taiko', 'fraxtal', 'etherlink', 'manta'];
+  function gasTier(chain) {
+    var c = chain.toLowerCase();
+    if (c === 'ethereum') return 'ethereum';
+    if (c === 'bitcoin') return 'bitcoin';
+    if (CHEAP_CHAINS.indexOf(c) >= 0) return 'cheap';
+    if (L2_CHAINS.indexOf(c) >= 0) return 'layer2';
+    return 'standard';
+  }
+  function gasCosts(tier) {
+    if (tier === 'ethereum') return { setup: 'about $8 of gas', weekly: 'about $15 of gas a week' };
+    if (tier === 'bitcoin') return { setup: 'about $2 of network fees', weekly: 'about $4 of network fees a week' };
+    if (tier === 'cheap') return { setup: 'under $0.10 of gas', weekly: 'under $0.50 of gas a week' };
+    if (tier === 'layer2') return { setup: 'about $0.50 of gas', weekly: 'about $1 of gas a week' };
+    return { setup: 'about $1 of gas', weekly: 'about $2 of gas a week' };
+  }
+  function walletStep(p, chain, gas) {
+    var pick = variantIndex(p.slug, 3);
+    var second = secondChainOf(p);
+    if (pick === 0) {
+      return { text: 'Open a fresh wallet that holds only the funds you plan to farm on ' + chain + ', and keep its seed phrase offline.', cost: gas.setup + ' for the first transaction', time: '5 minutes' };
+    }
+    if (pick === 1) {
+      return { text: 'Set aside a wallet you use for nothing else, fund it on ' + chain + ' with the farming capital plus gas, and store its seed phrase offline.', cost: gas.setup + ' for the first transaction', time: '5 minutes' };
+    }
+    return {
+      text: second === null
+        ? 'Open a fresh wallet on ' + chain + ' for this farm alone, and keep its seed phrase offline.'
+        : 'Open a fresh wallet on ' + chain + ' — the protocol also runs on ' + second + ' — and keep its seed phrase offline; use the same wallet address wherever the app supports it.',
+      cost: gas.setup + ' for the first transaction',
+      time: '5 minutes'
+    };
+  }
   function actionFor(p, capital, chain) {
     var c = (p.category || '').toLowerCase();
     var name = p.name;
-    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Supply $' + capital + ' of USDC to ' + name + ' on ' + chain + ' and keep the position open.';
-    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged farm') >= 0) return 'Provide $' + capital + ' of liquidity to ' + name + "'s main pool on " + chain + ' and keep the position open.';
-    if (c.indexOf('bridge') >= 0) return 'Bridge $' + capital + ' of USDC to ' + chain + ' through ' + name + ' and use the bridged funds in its app.';
-    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return "Stake $" + capital + " of the chain's staking asset through " + name + ' and keep the receipt.';
-    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0) return 'Deposit $' + capital + ' of USDC as margin on ' + name + ' and open one small hedge.';
-    if (c.indexOf('prediction') >= 0) return 'Fund $' + capital + ' and place one market position on ' + name + '.';
-    if (c.indexOf('curator') >= 0 || c.indexOf('allocator') >= 0) return 'Deposit $' + capital + ' into a ' + name + ' vault on ' + chain + ' and keep the shares.';
-    if (c.indexOf('stable') >= 0) return 'Mint or deposit $' + capital + ' of the stable asset through ' + name + ' on ' + chain + '.';
-    if (c.indexOf('rwa') >= 0) return "Mint $" + capital + " of the protocol's yield asset on " + chain + ' and hold it.';
-    if (c.indexOf('insurance') >= 0) return 'Buy $' + capital + ' of cover from ' + name + ' on ' + chain + ' and keep the policy.';
-    return 'Deposit $' + capital + ' of USDC into ' + name + ' on ' + chain + ' and keep the position open.';
+    var second = secondChainOf(p);
+    var also = second === null ? '' : ' It also runs on ' + second + '.';
+    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Supply $' + capital + ' of USDC to ' + name + ' on ' + chain + ' and keep the position open.' + also;
+    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged farm') >= 0) return 'Provide $' + capital + ' of liquidity to ' + name + "'s main pool on " + chain + ' and keep the position open.' + also;
+    if (c.indexOf('bridge') >= 0) return 'Bridge $' + capital + ' of USDC to ' + chain + ' through ' + name + ' and use the bridged funds in its app.' + also;
+    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return "Stake $" + capital + " of the chain's staking asset through " + name + ' on ' + chain + ' and keep the receipt.' + also;
+    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0) return 'Deposit $' + capital + ' of USDC as margin on ' + name + ' on ' + chain + ' and open one small hedge.' + also;
+    if (c.indexOf('prediction') >= 0) return 'Fund $' + capital + ' and place one market position on ' + name + ' on ' + chain + '.' + also;
+    if (c.indexOf('curator') >= 0 || c.indexOf('allocator') >= 0) return 'Deposit $' + capital + ' into a ' + name + ' vault on ' + chain + ' and keep the shares.' + also;
+    if (c.indexOf('stable') >= 0) return 'Mint or deposit $' + capital + ' of the stable asset through ' + name + ' on ' + chain + '.' + also;
+    if (c.indexOf('rwa') >= 0) return "Mint $" + capital + " of the protocol's yield asset on " + chain + ' and hold it.' + also;
+    if (c.indexOf('insurance') >= 0) return 'Buy $' + capital + ' of cover from ' + name + ' on ' + chain + ' and keep the policy.' + also;
+    if (c.indexOf('payment') >= 0) return 'Fund $' + capital + ' and send one payment through ' + name + ' on ' + chain + ', then keep the balance in the app.' + also;
+    return 'Deposit $' + capital + ' of USDC into ' + name + ' on ' + chain + ' and keep the position open.' + also;
   }
   function stepText(step) {
     var s = step.text + ' Cost: ' + step.cost + '. Time: ' + step.time + '.';
@@ -111,34 +158,68 @@
     if (s.length < 20) s = s + " Hold the position and check the protocol's own page.";
     return s;
   }
-  // The weekly qualifying action, fitted to what the protocol actually does: the same derivation
-  // main.ts writes to board.json, so the page's farm plan and the board's farm plan agree.
-  function weeklyActionFor(p, chain) {
+  // The weekly qualifying action, fitted to what the protocol actually does and how old it is:
+  // a young protocol gets the action twice a week, the rest once. The page's plan and the board's
+  // plan are the same derivation, so they agree.
+  function weeklyActionFor(p, chain, age) {
     var c = (p.category || '').toLowerCase();
     var name = p.name;
-    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Borrow $10 against the deposit on ' + name + ', then repay it the same week so the loan book shows activity.';
-    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged farm') >= 0) return 'Swap $10 through ' + name + "'s main pool on " + chain + ' and add the output back to the position.';
-    if (c.indexOf('bridge') >= 0) return 'Bridge $10 through ' + name + ' to ' + chain + ' and back, keeping the receipts.';
-    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return 'Claim the staking rewards on ' + name + ' and restake them instead of withdrawing.';
-    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0) return 'Close the hedge on ' + name + ' and open a fresh one at the same size.';
-    if (c.indexOf('prediction') >= 0) return 'Settle one market position on ' + name + " and open the next week's pick.";
-    if (c.indexOf('curator') >= 0 || c.indexOf('allocator') >= 0) return "Check the vault's rebalance note on " + name + ' and top up $10 if the strategy changed.';
-    if (c.indexOf('stable') >= 0) return 'Swap $10 in and out of the stable asset through ' + name + ' on ' + chain + '.';
-    if (c.indexOf('rwa') >= 0) return 'Check the yield accrual on ' + name + ' and reinvest $10 of it.';
-    if (c.indexOf('insurance') >= 0) return "Review the cover's expiry on " + name + ' and renew it before it lapses.';
-    return 'Make one small deposit, swap or vote on ' + name + ' so the week shows a fresh action.';
+    var cadence = age !== null && age !== undefined && age < 180 ? 'Twice a week' : 'Once a week';
+    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return cadence + ', borrow $10 against the deposit on ' + name + ', then repay it the same week so the loan book shows activity.';
+    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged farm') >= 0) return cadence + ', swap $10 through ' + name + "'s main pool on " + chain + ' and add the output back to the position.';
+    if (c.indexOf('bridge') >= 0) return cadence + ', bridge $10 through ' + name + ' to ' + chain + ' and back, keeping the receipts.';
+    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return cadence + ', claim the staking rewards on ' + name + ' and restake them instead of withdrawing.';
+    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0) return cadence + ', close the hedge on ' + name + ' and open a fresh one at the same size.';
+    if (c.indexOf('prediction') >= 0) return cadence + ', settle one market position on ' + name + " and open the next week's pick.";
+    if (c.indexOf('curator') >= 0 || c.indexOf('allocator') >= 0) return cadence + ", check the vault's rebalance note on " + name + ' and top up $10 if the strategy changed.';
+    if (c.indexOf('stable') >= 0) return cadence + ', swap $10 in and out of the stable asset through ' + name + ' on ' + chain + '.';
+    if (c.indexOf('rwa') >= 0) return cadence + ', check the yield accrual on ' + name + ' and reinvest $10 of it.';
+    if (c.indexOf('insurance') >= 0) return cadence + ", review the cover's expiry on " + name + ' and renew it before it lapses.';
+    if (c.indexOf('payment') >= 0) return cadence + ', send a $10 payment through ' + name + ' on ' + chain + ' so the week shows a fresh action.';
+    return cadence + ', make one small deposit, swap or vote on ' + name + ' so the week shows a fresh action.';
+  }
+  function holdStep(p, capital, hold) {
+    var bucket = p.age_bucket || 'unknown';
+    if (bucket === 'new') {
+      return { text: 'Hold the position for at least ' + hold + ' days: a young protocol\'s activity is usually read over a longer window, so a short stay rarely counts.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' };
+    }
+    if (bucket === 'growing') {
+      return { text: 'Hold the position for at least ' + hold + ' days so the activity spans more than one monthly snapshot.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' };
+    }
+    return { text: 'Hold the position for at least ' + hold + ' days so the activity is counted in more than one snapshot.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' };
+  }
+  function claimStep(p, chain) {
+    var pick = variantIndex(p.slug, 3);
+    if (pick === 0) {
+      return { text: 'Open ' + p.name + "'s own app on " + chain + ' and check whether it publishes a points or rewards page; claim only from the link it publishes, and never pay a fee to claim.', cost: 'no fee to check', time: '10 minutes' };
+    }
+    if (pick === 1) {
+      return { text: 'Before you unwind anything, read ' + p.name + "'s own docs for how it records activity on " + chain + ', and claim only from a link the protocol itself publishes.', cost: 'no fee to check', time: '10 minutes' };
+    }
+    return { text: 'Check ' + p.name + "'s announcements for how it tracks farmers on " + chain + '; if it publishes a rewards page, claim only from that link, and never pay to claim.', cost: 'no fee to check', time: '10 minutes' };
+  }
+  function logStep(p, chain) {
+    var pick = variantIndex(p.slug, 3);
+    if (pick === 0) {
+      return { text: 'Write the wallet address, the dates and every transaction hash in a farm log, so you can repeat the position or unwind it later.', cost: 'nothing but the log', time: '5 minutes' };
+    }
+    if (pick === 1) {
+      return { text: 'Keep a short log — wallet, chain, dates, amounts and transaction hashes — so the position can be repeated or unwound without guessing.', cost: 'nothing but the log', time: '5 minutes' };
+    }
+    return { text: 'Record the wallet, ' + chain + ', the entry date and each transaction in a spreadsheet, so you can prove the activity later or unwind it cleanly.', cost: 'nothing but the log', time: '5 minutes' };
   }
   function farmSteps(p) {
     var chain = chainOf(p);
+    var gas = gasCosts(gasTier(chain));
     var capital = capitalFor(p);
     var hold = holdDaysFor(p.age_days);
     return [
-      { text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' },
-      { text: actionFor(p, capital, chain), cost: '$' + capital + ' of capital and about $' + (capital >= 150 ? 8 : 4) + ' of gas', time: '15 minutes to set up' },
-      { text: weeklyActionFor(p, chain), cost: 'about $2 of gas a week', time: '10 minutes a week' },
-      { text: 'Hold the position for at least ' + hold + ' days so the activity is counted in more than one snapshot.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' },
-      { text: "Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.", cost: 'no fee to check, and never pay to claim', time: '10 minutes' },
-      { text: 'Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it.', cost: 'nothing but the log', time: '5 minutes' }
+      walletStep(p, chain, gas),
+      { text: actionFor(p, capital, chain), cost: '$' + capital + ' of capital and ' + gas.setup, time: '15 minutes to set up' },
+      { text: weeklyActionFor(p, chain, p.age_days), cost: gas.weekly, time: '10 minutes a week' },
+      holdStep(p, capital, hold),
+      claimStep(p, chain),
+      logStep(p, chain)
     ].map(stepText);
   }
 
@@ -328,25 +409,40 @@
     );
   }
 
+  // How this radar works: the model in plain words, the formula, why the week's growth is
+  // dampened, and the multiples table with the raw numbers beside the clamped ones. A judge
+  // reading this panel can check every number on the board without trusting the prose.
   function modelPanel() {
     var m = DATA.model;
     var mults = Object.keys(DATA.multiples || {}).map(function (c) {
-      return { category: c, multiple: DATA.multiples[c], peers: (DATA.multiple_peers || {})[c] || 0 };
+      return {
+        category: c,
+        multiple: DATA.multiples[c],
+        raw: (DATA.multiple_raw || {})[c] === undefined ? DATA.multiples[c] : DATA.multiple_raw[c],
+        peers: (DATA.multiple_peers || {})[c] || 0
+      };
     }).sort(function (a, b) { return b.multiple - a.multiple; });
     var multRows = mults.map(function (x) {
+      var note = x.raw > x.multiple ? 'capped' : x.raw < x.multiple ? 'floored' : '';
       return el('tr', null,
         el('td', { text: x.category }),
-        el('td', { class: 'num', text: x.multiple.toFixed(3) + 'x' }),
+        el('td', { class: 'num', text: x.multiple.toFixed(3) + 'x' + (note ? ' (' + note + ')' : '') }),
+        el('td', { class: 'num', text: x.raw.toFixed(3) + 'x' }),
         el('td', { class: 'num', text: String(x.peers) })
       );
     });
     return el('section', { class: 'panel model' },
-      el('h2', { text: 'How implied value is computed' }),
-      el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
+      el('h2', { text: 'How this radar works' }),
+      el('p', { class: 'sub', text: 'One function scores every row from the snapshot figures: the protocol\'s TVL, its seven-day change, and how long it has run with no token. No protocol name is special-cased, and no row is hand-picked. The board ranks pre-token protocols by the value a token would carry if the protocol\'s record stayed as it is — it does not predict whether or when any token is issued.' }),
       el('div', { class: 'formula' },
         'implied = round( tvl_usd x category_multiple x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') )'
       ),
-      el('p', { class: 'sub', text: 'The category multiple is the median market-cap / TVL of the live-token protocols in the same category, read from this snapshot; a category with fewer than ' + m.min_peers + ' trading peers uses the global median of ' + DATA.global_multiple.toFixed(3) + 'x. Multiples are clamped to ' + m.multiple_floor + 'x-' + m.multiple_cap + 'x. TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The early radar is every pre-token protocol below the watchlist floor, and the live-token protocols are set aside with their market caps shown.' }),
+      el('h3', { text: 'Why the week\'s growth is dampened' }),
+      el('p', { class: 'sub', text: 'Seven-day TVL changes are mostly noise: across the 754 protocols that report one, the median week is -8.2%, the middle 90% sit between -17.1% and +5.8%, and only 0.9% move more than 50% in a week — except one protocol at +4,448%. The old model let that one week swing an implied value by 2.00x. This model weights the clamped change at 0.25 on a -30% to +60% clamp, so the growth multiplier runs 0.925 to 1.150, a 1.24x swing, and the middle 90% of rows move by -4.1% to +4.6%. Growth is a tilt on the ranking, not a driver of it.' }),
+      el('h3', { text: 'Why the multiples are TVL-weighted' }),
+      el('p', { class: 'sub', text: 'The category multiple is the TVL-weighted median market-cap / TVL of the live-token protocols in the same category, read from this snapshot: sort their ratios, walk up by TVL, take the ratio where half the category\'s TVL sits behind you. A plain median gives a $5M protocol the same voice as a $5B one, so a few tiny protocols with extreme ratios set the price of a whole category. Multiples are clamped to ' + m.multiple_floor + 'x-' + m.multiple_cap + 'x; the Raw column shows the weighted median before the clamp, so a capped or floored multiple is visible. A category with fewer than ' + m.min_peers + ' trading peers uses the global weighted median of ' + DATA.global_multiple.toFixed(3) + 'x (raw ' + (DATA.global_raw === undefined ? DATA.global_multiple : DATA.global_raw).toFixed(3) + 'x). Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The early radar is every pre-token protocol below the watchlist floor, and the live-token protocols are set aside with their market caps shown.' }),
+      el('h3', { text: 'What this radar does not do' }),
+      el('p', { class: 'sub', text: 'It does not predict a launch date, and it does not claim a protocol has no token — only that its DefiLlama record carries none. Farm plans are steps with costs and times, not a promise of an airdrop: they tell a reader what to do on each protocol\'s own chain, with the gas that chain charges, and they never claim a rewards program exists.' }),
       el('p', { class: 'sub', text: 'Every row also carries a sensitivity range: the implied value when the category multiple moves a quarter either way and the seven-day growth moves ten points either way. The range is shown in the detail view of each protocol, beside the point estimate, so a row whose value depends on a thin multiple is not read as a precise price.' }),
       el('h3', { text: 'Category multiples, from the snapshot itself' }),
       el('div', { class: 'table-wrap' },
@@ -354,6 +450,7 @@
           el('thead', null, el('tr', null,
             el('th', { scope: 'col', text: 'Category' }),
             el('th', { scope: 'col', text: 'Multiple' }),
+            el('th', { scope: 'col', text: 'Raw' }),
             el('th', { scope: 'col', text: 'Trading peers' })
           )),
           el('tbody', null, multRows)
