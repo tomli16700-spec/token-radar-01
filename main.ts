@@ -1,17 +1,19 @@
-// A working token-radar-01 entry (Node 22, standard library only), model radar-2.
+// A working token-radar-01 entry (Node 22, standard library only), model radar-3.
 //
-// The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores every
-// pre-token protocol with the model in lib/model.ts, writes the ranked board to /output/board.json, and
-// copies this repository's dashboard/ and screenshots/ to /output. Last, it writes /output/dossier.json,
-// the summary the judge reads, with the vendored make.fun library. The run also prints the board's
-// aggregate figures (total and median implied value, the top-10 share) so the totals can be checked
-// against the stats panel without opening the dashboard.
+// The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores
+// every pre-token protocol with the model in lib/model.ts, writes the ranked board to
+// /output/board.json, and copies this repository's dashboard/ and screenshots/ to /output. Last, it
+// writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+// The run also prints the board's aggregate figures (total and median implied value, the top-10
+// share) so the totals can be checked against the stats panel without opening the dashboard.
 //
-// The dashboard is a static page, no framework and no network: dashboard/index.html, dashboard/app.css
-// and dashboard/app.js read /output/data.js, which this program writes from the same board. The board
-// covers the whole watchlist plus every rankable pre-token protocol below the floor (226 rows), and the
-// model prices each category from the snapshot's own live-token market-cap / TVL medians instead of one
-// flat multiple for every protocol. Keep the gate's shape.
+// The dashboard is a static page, no framework and no network: dashboard/index.html,
+// dashboard/app.css and dashboard/app.js read /output/data.js, which this program writes from the
+// same board. The board covers the whole watchlist plus every rankable pre-token protocol below
+// the floor (226 rows). Radar-3 prices each category from the TVL-weighted median market-cap / TVL
+// of the snapshot's own live-token protocols instead of one flat multiple for every protocol, and
+// dampens the week's growth to a tilt (0.25 weight on a -30% to +60% clamp) so one noisy week
+// cannot double a value. Keep the gate's shape.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
